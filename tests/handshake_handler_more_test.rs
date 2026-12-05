@@ -9,7 +9,6 @@ use aex::connection::context::Context;
 use aex::connection::global::GlobalContext;
 use aex::connection::handshake_handler::HandshakeHandler;
 use aex::connection::node::Node;
-use aex::crypto::session_key_manager::PairedSessionKey;
 
 fn create_test_node() -> Node {
     Node::from_addr(
@@ -57,25 +56,6 @@ async fn read_frame(stream: &mut tokio::io::DuplexStream) -> Vec<u8> {
     let mut buf = vec![0u8; len];
     stream.read_exact(&mut buf).await.unwrap();
     buf
-}
-
-#[tokio::test]
-async fn handle_server_side_hello_with_encryption_and_keys_returns_ephemeral() {
-    let peer: SocketAddr = "127.0.0.1:8080".parse().unwrap();
-    let keys = Arc::new(Mutex::new(PairedSessionKey::new(32)));
-    let handler = HandshakeHandler::new(create_test_node()).with_session_keys(keys);
-
-    let hello = HelloCommand::new(create_test_node(), Some(vec![7u8; 32]), true);
-    let req = length_prefixed(&hello.encode());
-    let (ctx, mut resp_reader) = preload_reader(&req).await;
-
-    let result = handler.handle_server_side(ctx, peer).await;
-    assert!(result.is_ok());
-
-    let frame = read_frame(&mut resp_reader).await;
-    let welcome = WelcomeCommand::decode(&frame).unwrap();
-    assert!(welcome.accepted);
-    assert!(welcome.ephemeral_public.is_some());
 }
 
 #[tokio::test]

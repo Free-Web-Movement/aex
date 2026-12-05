@@ -29,6 +29,7 @@ proxy = []
 aex-macros = { version = "0.1.1", git = "https://github.com/Free-Web-Movement/aex-macros.git", branch = "main" }
 smol = "2.0"
 thiserror = "2.0"
+async-trait = "0.1"
 tokio = { version = "1.53", features = ["full"] }
 anyhow = "1.0"
 serde_json = "1.0.145"
@@ -48,10 +49,6 @@ tokio-util = { version = "0.7", features = ["codec"] }
 chrono = "0.4.43"
 dashmap = "6.1.0"
 get_if_addrs = "0.5.3"
-chacha20poly1305 = "0.11"
-rand_core = "0.10.1"
-getrandom = "0.4"
-x25519-dalek = { version = "3.0", features = ["static_secrets", "getrandom"] }
 dirs-next = "2.0.0"
 h2 = "0.4"
 http = "1"
@@ -108,6 +105,12 @@ path = "examples/proxy_demo/main.rs"
 required-features = ["proxy"]
 
 [dev-dependencies]
+# Dev-only X25519 example provider used by tests/examples. aex itself does not
+# depend on any concrete crypto implementation.
+x25519-dalek = { version = "3.0", features = ["static_secrets", "getrandom"] }
+chacha20poly1305 = "0.11"
+getrandom = "0.4"
+hex = "0.4"
 reqwest = { version = "0.13.2", features = ["json", "blocking"] }
 smol = "2.0"
 serde = { version = "1.0", features = ["derive"] }

@@ -22,21 +22,8 @@ mod tests {
         let handler = HandshakeHandler::new(node.clone());
 
         assert_eq!(handler.local_node, node);
-        assert!(handler.session_keys.is_none());
         assert!(handler.on_established.is_none());
         assert!(handler.on_rejected.is_none());
-    }
-
-    #[test]
-    fn test_handshake_handler_with_session_keys() {
-        use aex::crypto::session_key_manager::PairedSessionKey;
-
-        let node = create_test_node();
-        let session_keys = PairedSessionKey::new(32);
-        let keys = Arc::new(Mutex::new(session_keys));
-
-        let handler = HandshakeHandler::new(node).with_session_keys(keys);
-        assert!(handler.session_keys.is_some());
     }
 
     #[test]
@@ -86,22 +73,6 @@ mod tests {
 
         assert!(hello.request_encryption);
         assert!(hello.ephemeral_public.is_none());
-    }
-
-    #[test]
-    fn test_handshake_handler_create_hello_with_encryption_and_keys() {
-        use aex::crypto::session_key_manager::PairedSessionKey;
-
-        let node = create_test_node();
-        let session_keys = PairedSessionKey::new(32);
-        let keys = Arc::new(Mutex::new(session_keys));
-
-        let handler = HandshakeHandler::new(node).with_session_keys(keys);
-
-        let hello = handler.create_hello(true);
-
-        assert!(hello.request_encryption);
-        assert!(hello.ephemeral_public.is_some());
     }
 
     #[test]

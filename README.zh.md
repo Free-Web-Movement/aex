@@ -49,6 +49,7 @@
   - [命令 ID 定义](#命令-id-定义)
   - [连接状态机](#连接状态机)
   - [握手协议](#握手协议)
+  - [P2P 加密接口](#p2p-加密接口)
   - [心跳协议](#心跳协议)
 - [通信器 (Communicators)](#通信器-communicators)
   - [Pipe - N:1 管道](#pipe---n1-管道)
@@ -1410,6 +1411,103 @@ assert!(sm.should_heartbeat());
 │     │         [加密通道建立]                │                 │
 └─────────────────────────────────────────────────────────────┘
 ```
+
+### P2P 加密接口
+
+aex 是网络框架，不是密码学库。P2P 载荷加密是**纯接口**：aex 定义上层应用如何接入
+加密实现，但不提供任何具体的密钥交换、AEAD、签名算法或默认实现。
+
+#### 职责划分
+
+| 职责 | 归属 |
+|------|------|
+| TCP/UDP 连接、路由、握手传输、会话生命周期钩子 | aex |
+| `SessionCrypto` 接口及其注入点 | aex |
+| 密钥交换、会话存储/过期、nonce、重放保护、零化 | 上层应用 |
+| AEAD / KEM / 签名算法及其参数 | 上层应用 |
+| suite 协商、允许列表、降级策略 | 上层应用（aex 只传递选定的 suite id） |
+
+#### 接口
+
+```rust
+use anyhow::Result;
+
+#[async_trait::async_trait]
+pub trait SessionCrypto: Send + Sync {
+    /// 应用定义的稳定 suite 标识，用于协商。
+    fn suite_id(&self) -> u16;
+
+    /// 该不透明 peer 标识是否已有可用会话。
+    async fn has_session(&self, peer: &[u8]) -> bool;
+
+    /// 为 `peer` 加密；输出需自带实现所需的头部/nonce。
+    async fn encrypt(&self, peer: &[u8], plaintext: &[u8]) -> Result<Vec<u8>>;
+
+    /// 为 `peer` 解密；认证失败必须返回 `Err`。
+    async fn decrypt(&self, peer: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>>;
+}
+```
+
+`peer` 对 aex 是不透明的。常见做法是账户/身份字节串，但 aex 不解释它。
+
+#### 注入
+
+```rust
+use std::sync::Arc;
+use aex::connection::global::GlobalContext;
+use aex::crypto::SessionCrypto;
+
+let crypto: Arc<dyn SessionCrypto> = Arc::new(MySessionCrypto::new());
+let gctx = Arc::new(GlobalContext::new(addr, Some(crypto)));
+```
+
+传入 `None` 表示“未安装 P2P 载荷加密实现”。aex 不会悄悄回退到某个算法；是否允许
+不加密由上层应用决定。
+
+实现方通常还会在应用状态里保留自己的 provider，因为完整握手 API
+（create/accept/finish、suite 专属密钥材料）属于应用层，而不是 aex。
+
+#### 示例实现（仅开发依赖）
+
+仓库提供一个完整的 X25519 + XChaCha20-Poly1305 示例：
+
+- `examples/session_crypto_x25519.rs`
+- `tests/session_crypto_contract.rs`
+
+算法 crate 只放在 **dev-dependencies**，绝不进入正式依赖：
+
+```toml
+[dev-dependencies]
+x25519-dalek = { version = "3.0", features = ["getrandom"] }
+chacha20poly1305 = "0.11"
+getrandom = "0.4"
+```
+
+这个示例只用于演示契约。它**未经过审计**，不是生产推荐，只在测试/示例构建中编译。
+
+#### 实现自己的 suite
+
+1. 选一个 `suite_id` 并写清楚含义。
+2. 定义 peer 标识字节并保持稳定。
+3. 在应用层握手中完成密钥交换（aex 只传输字节）。
+4. 会话存储要带 TTL/轮换，拒绝未知或过期 peer。
+5. 使用 AEAD；把 nonce/头部放进密文，禁止 nonce 复用。
+6. 密钥零化，禁止打印密钥材料。
+7. 认证失败返回 `Err`，由调用方丢弃帧或断开连接。
+8. 显式协商 suite，并对协商 transcript 做认证，防止降级。
+
+#### 版本与兼容性
+
+aex 不采用 SemVer 兼容语义。crate 版本号只是**状态标签**，不承诺两个版本可以互通。
+使用方应使用 path 或精确 revision 锁定，并在运行时显式协商
+（`protocol_version`、`crypto_suite`、能力标志）。不要根据版本号推断兼容性。
+
+#### 安全说明
+
+- X25519 示例只用于演示接线，不是后量子推荐。需要长期保密的生产部署应使用混合
+  KEX，并做独立审计。
+- 加密不隐藏 IP 地址、端口和流量时序。
+- 签名/身份校验同样由应用定义：aex 的 `Frame` trait 把 `validate`/`sign` 留给帧实现。
 
 ### 心跳协议
 

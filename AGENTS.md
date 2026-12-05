@@ -20,6 +20,20 @@
   业务地址前缀、业务端口约定等）。
 - 公网 IP、端口等运行期参数**不写死在代码里**，一律由调用方/CLI 传入。
 
+## 密码学边界（不得违背）
+
+aex 只是网络框架，不依赖、不内置任何具体加密技术。
+
+1. aex 只保留加密**接口**（`crypto::SessionCrypto`）和注入点，**不得**提供默认算法实现。
+2. 具体密钥交换、AEAD、签名、KDF、会话存储全部由上层应用实现并注入。
+3. `x25519-dalek`、`chacha20poly1305` 等算法 crate 只能出现在 `dev-dependencies`
+   或示例/测试中，不得进入正式依赖。
+4. 示例实现放 `examples/`，契约测试放 `tests/`；不得把示例密码学实现放进 `src/`。
+5. 版本号只作为项目状态标签，不承诺 SemVer 兼容；跨版本互通必须靠运行时
+   `protocol_version` / `crypto_suite` 等显式协商。
+
+文档见 `README.md` / `README.zh.md` 的 **P2P Encryption Interface / P2P 加密接口** 一节。
+
 ## 分层与服务模型（核心）
 
 1. **aex 是传输层框架**：NAT traversal 等穿透能力属于**传输层以下**的代码，

@@ -48,7 +48,7 @@ fn gctx() -> Arc<GlobalContext> {
 #[test]
 fn server_default_owns_globals_and_is_empty() {
     let server = Server::default();
-    assert!(server.globals.paired_session_keys.is_some());
+    assert!(server.globals.session_crypto.is_none());
     assert!(server.protocols.is_empty());
     assert!(server.datagram.is_none());
     assert!(server.detect_enabled);

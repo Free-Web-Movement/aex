@@ -25,7 +25,6 @@ use crate::{
         context::TypeMap,
         heartbeat::{HeartbeatConfig, HeartbeatManager},
     },
-    crypto::session_key_manager::PairedSessionKey,
 };
 
 /// 解析/校验出错时的处理策略。
@@ -52,7 +51,9 @@ pub struct GlobalContext {
     pub spread: SpreadManager,
     pub event: EventEmitter,
     pub name: String,
-    pub paired_session_keys: Option<Arc<Mutex<PairedSessionKey>>>,
+    /// Optional P2P payload-encryption provider. aex defines the interface
+    /// (`crate::crypto::SessionCrypto`) but ships no implementation.
+    pub session_crypto: Option<Arc<dyn crate::crypto::SessionCrypto>>,
     pub heartbeat_config: HeartbeatConfig,
     pub heartbeat_manager: Option<HeartbeatManager>,
     pub extensions: Arc<RwLock<TypeMap>>,
@@ -66,7 +67,7 @@ pub struct GlobalContext {
 impl GlobalContext {
     pub fn new(
         addr: SocketAddr,
-        paired_session_keys: Option<Arc<Mutex<PairedSessionKey>>>,
+        session_crypto: Option<Arc<dyn crate::crypto::SessionCrypto>>,
     ) -> Self {
         Self {
             addr,
@@ -78,7 +79,7 @@ impl GlobalContext {
             spread: SpreadManager::default(),
             event: EventEmitter::default(),
             name: SERVER_NAME.to_string(),
-            paired_session_keys,
+            session_crypto,
             heartbeat_config: HeartbeatConfig::new(),
             heartbeat_manager: None,
             extensions: Arc::new(RwLock::new(TypeMap::default())),

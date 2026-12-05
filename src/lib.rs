@@ -45,7 +45,7 @@
 //! - `tcp`: TCP protocol support
 //! - `udp`: UDP protocol support
 //! - `connection`: Connection management
-//! - `crypto`: Cryptography utilities
+//! - `crypto`: Pluggable P2P encryption interface (no built-in implementation)
 //! - `communicators`: IPC patterns (pub/sub, events, pipes)
 
 pub mod communicators;

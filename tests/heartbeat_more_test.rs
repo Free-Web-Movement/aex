@@ -228,15 +228,3 @@ async fn set_connection_state_overwrites_previous() {
     assert!(manager.check_timeout(peer).await);
 }
 
-#[tokio::test]
-async fn heartbeat_manager_with_session_keys_uses_nonce() {
-    use aex::crypto::session_key_manager::PairedSessionKey;
-
-    let node = Node::from_system(8080, vec![0x03u8; 32], 1);
-    let keys = Arc::new(Mutex::new(PairedSessionKey::new(32)));
-    let manager = HeartbeatManager::new(node).with_session_keys(keys);
-
-    assert!(manager.session_keys.is_some());
-    let ping = manager.create_ping();
-    assert!(ping.nonce.is_some());
-}

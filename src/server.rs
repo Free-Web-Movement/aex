@@ -40,12 +40,7 @@ impl Default for Server {
     /// for when no context exists yet: `Server::default().push(p).start(addr)`.
     fn default() -> Self {
         let addr = SocketAddr::from(([0, 0, 0, 0], 0));
-        let globals = Arc::new(crate::connection::global::GlobalContext::new(
-            addr,
-            Some(Arc::new(tokio::sync::Mutex::new(
-                crate::crypto::session_key_manager::PairedSessionKey::new(16),
-            ))),
-        ));
+        let globals = Arc::new(crate::connection::global::GlobalContext::new(addr, None));
         Self::new(globals)
     }
 }

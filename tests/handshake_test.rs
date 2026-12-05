@@ -10,7 +10,6 @@ use aex::connection::commands::{
 use aex::connection::handshake::{HandshakeContext, HandshakeState};
 use aex::connection::handshake_handler::HandshakeHandler;
 use aex::connection::node::Node;
-use aex::crypto::session_key_manager::PairedSessionKey;
 
 #[tokio::test]
 async fn test_hello_command_constants() {
@@ -170,16 +169,6 @@ async fn test_handshake_handler_creation() {
     let handler = HandshakeHandler::new(node.clone());
 
     assert_eq!(handler.local_node.id, node.id);
-    assert!(handler.session_keys.is_none());
-}
-
-#[tokio::test]
-async fn test_handshake_handler_with_session_keys() {
-    let node = Node::from_system(8080, vec![0xAAu8; 32], 1);
-    let keys = Arc::new(Mutex::new(PairedSessionKey::new(32)));
-    let handler = HandshakeHandler::new(node).with_session_keys(keys);
-
-    assert!(handler.session_keys.is_some());
 }
 
 #[tokio::test]
@@ -203,18 +192,6 @@ async fn test_handshake_handler_create_hello_without_encryption() {
     assert_eq!(hello.version, 1);
     assert!(!hello.request_encryption);
     assert!(hello.ephemeral_public.is_none());
-}
-
-#[tokio::test]
-async fn test_handshake_handler_create_hello_with_encryption() {
-    let node = Node::from_system(8080, vec![0xDDu8; 32], 1);
-    let keys = Arc::new(Mutex::new(PairedSessionKey::new(32)));
-    let handler = HandshakeHandler::new(node).with_session_keys(keys);
-
-    let hello = handler.create_hello(true);
-
-    assert!(hello.request_encryption);
-    assert!(hello.ephemeral_public.is_some());
 }
 
 #[tokio::test]
@@ -389,12 +366,10 @@ async fn test_p2p_handshake_with_encryption_request() {
     let client_node = Node::from_system(9090, vec![0xDDu8; 32], 1);
     let client_node_id = client_node.id.clone();
 
-    let keys = Arc::new(Mutex::new(PairedSessionKey::new(32)));
-
     let listener = tokio::net::TcpListener::bind(server_addr).await.unwrap();
 
-    let server_handler = HandshakeHandler::new(server_node).with_session_keys(keys.clone());
-    let client_handler = HandshakeHandler::new(client_node).with_session_keys(keys);
+    let server_handler = HandshakeHandler::new(server_node);
+    let client_handler = HandshakeHandler::new(client_node);
 
     let server_handler = Arc::new(server_handler);
     let _server_handler = server_handler.clone();

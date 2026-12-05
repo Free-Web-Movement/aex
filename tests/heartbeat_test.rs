@@ -6,7 +6,6 @@ use tokio::sync::Mutex;
 use aex::connection::commands::{CommandId, PingCommand, PongCommand};
 use aex::connection::heartbeat::{HeartbeatConfig, HeartbeatManager};
 use aex::connection::node::Node;
-use aex::crypto::session_key_manager::PairedSessionKey;
 
 #[test]
 fn test_ping_command_constants() {
@@ -166,16 +165,6 @@ async fn test_heartbeat_manager_create_ping() {
     let ping = manager.create_ping();
 
     assert!(ping.timestamp > 0);
-}
-
-#[tokio::test]
-async fn test_heartbeat_manager_create_ping_with_keys() {
-    let node = Node::from_system(8080, vec![0x44u8; 32], 1);
-    let keys = Arc::new(Mutex::new(PairedSessionKey::new(32)));
-    let manager = HeartbeatManager::new(node).with_session_keys(keys);
-
-    let ping = manager.create_ping();
-    assert!(ping.nonce.is_some());
 }
 
 #[tokio::test]

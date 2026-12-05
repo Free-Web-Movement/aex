@@ -13,7 +13,6 @@ use crate::connection::commands::{PingCommand, PongCommand};
 use crate::connection::context::Context;
 use crate::connection::node::Node;
 use crate::constants::tcp::{DEFAULT_PING_INTERVAL_SEC, DEFAULT_PING_TIMEOUT_SEC};
-use crate::crypto::session_key_manager::PairedSessionKey;
 
 #[derive(Clone)]
 pub struct HeartbeatConfig {
@@ -82,7 +81,6 @@ impl HeartbeatConfig {
 pub struct HeartbeatManager {
     pub local_node: Node,
     pub config: HeartbeatConfig,
-    pub session_keys: Option<Arc<Mutex<PairedSessionKey>>>,
     active_connections:
         Arc<tokio::sync::RwLock<std::collections::HashMap<SocketAddr, HeartbeatState>>>,
 }
@@ -102,7 +100,6 @@ impl HeartbeatManager {
         Self {
             local_node,
             config: HeartbeatConfig::new(),
-            session_keys: None,
             active_connections: Arc::new(
                 tokio::sync::RwLock::new(std::collections::HashMap::new()),
             ),
@@ -117,7 +114,6 @@ impl HeartbeatManager {
         Self {
             local_node,
             config: HeartbeatConfig::new(),
-            session_keys: None,
             active_connections: active,
         }
     }
@@ -127,17 +123,10 @@ impl HeartbeatManager {
         self
     }
 
-    pub fn with_session_keys(mut self, keys: Arc<Mutex<PairedSessionKey>>) -> Self {
-        self.session_keys = Some(keys);
-        self
-    }
-
     pub fn create_ping(&self) -> PingCommand {
-        if self.session_keys.is_some() {
-            PingCommand::with_nonce(vec![0u8; 8])
-        } else {
-            PingCommand::new()
-        }
+        // Encryption is application-provided; the heartbeat itself is not a
+        // crypto concern.
+        PingCommand::new()
     }
 
     pub fn create_pong(&self, ping: &PingCommand) -> PongCommand {

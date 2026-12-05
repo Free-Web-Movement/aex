@@ -11,11 +11,9 @@ use crate::connection::commands::{
 use crate::connection::context::Context;
 use crate::connection::node::Node;
 use crate::constants::tcp::MAX_HANDSHAKE_SIZE;
-use crate::crypto::session_key_manager::PairedSessionKey;
 
 pub struct HandshakeHandler {
     pub local_node: Node,
-    pub session_keys: Option<Arc<Mutex<PairedSessionKey>>>,
     pub on_established: Option<Arc<dyn Fn(Node, SocketAddr) + Send + Sync>>,
     pub on_rejected: Option<Arc<dyn Fn(String, SocketAddr) + Send + Sync>>,
 }
@@ -24,7 +22,6 @@ impl HandshakeHandler {
     pub fn new(local_node: Node) -> Self {
         Self {
             local_node,
-            session_keys: None,
             on_established: None,
             on_rejected: None,
         }
@@ -34,7 +31,6 @@ impl HandshakeHandler {
     pub fn new_with_node(node: Node) -> Self {
         Self {
             local_node: node,
-            session_keys: None,
             on_established: None,
             on_rejected: None,
         }
@@ -43,11 +39,6 @@ impl HandshakeHandler {
     #[cfg(test)]
     pub fn local_node_ref(&self) -> &Node {
         &self.local_node
-    }
-
-    pub fn with_session_keys(mut self, keys: Arc<Mutex<PairedSessionKey>>) -> Self {
-        self.session_keys = Some(keys);
-        self
     }
 
     pub fn on_established<F>(mut self, callback: F) -> Self
@@ -67,17 +58,10 @@ impl HandshakeHandler {
     }
 
     pub fn create_hello(&self, request_encryption: bool) -> HelloCommand {
-        let ephemeral_public = if request_encryption && self.session_keys.is_some() {
-            Some(vec![0u8; 32])
-        } else {
-            None
-        };
-
-        HelloCommand::new(
-            self.local_node.clone(),
-            ephemeral_public,
-            request_encryption,
-        )
+        // aex ships no default encryption implementation. Applications that
+        // negotiate encryption fill `ephemeral_public` through their own
+        // handshake layer.
+        HelloCommand::new(self.local_node.clone(), None, request_encryption)
     }
 
     pub fn create_welcome(
@@ -134,13 +118,9 @@ impl HandshakeHandler {
                     callback(hello.node.clone(), peer_addr);
                 }
 
-                let ephemeral_public = if hello.request_encryption && self.session_keys.is_some() {
-                    Some(vec![0u8; 32])
-                } else {
-                    None
-                };
-
-                let welcome = self.create_welcome(true, ephemeral_public);
+                // No built-in crypto: the application's handshake layer is
+                // responsible for filling `ephemeral_public`.
+                let welcome = self.create_welcome(true, None);
                 self.send_frame(ctx.clone(), welcome.encode()).await?;
 
                 return Ok(Some(hello.node));

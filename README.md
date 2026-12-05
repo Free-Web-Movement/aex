@@ -49,6 +49,7 @@
   - [Command ID Definitions](#command-id-definitions)
   - [Connection State Machine](#connection-state-machine)
   - [Handshake Protocol](#handshake-protocol)
+  - [P2P Encryption Interface](#p2p-encryption-interface)
   - [Heartbeat Protocol](#heartbeat-protocol)
 - [Communicators](#communicators)
   - [Pipe - N:1 Pipeline](#pipe---n1-pipeline)
@@ -1408,6 +1409,111 @@ assert!(sm.should_heartbeat());
 │     │         [encrypted channel]         │                  │
 └─────────────────────────────────────────────────────────────┘
 ```
+
+### P2P Encryption Interface
+
+aex is a network framework, not a cryptography library. P2P payload encryption is
+**interface-only**: aex defines how an upper-layer application plugs in a cipher, but
+ships no concrete key exchange, AEAD, signature scheme, or default implementation.
+
+#### Responsibility split
+
+| Concern | Owner |
+|---------|-------|
+| TCP/UDP connections, routing, handshake transport, session lifecycle hooks | aex |
+| `SessionCrypto` interface and its injection point | aex |
+| Key exchange, session storage/expiry, nonce, replay protection, zeroization | application |
+| AEAD / KEM / signature algorithms and their parameters | application |
+| Suite negotiation, allow-list and downgrade policy | application (aex only carries the selected suite id) |
+
+#### The interface
+
+```rust
+use anyhow::Result;
+
+#[async_trait::async_trait]
+pub trait SessionCrypto: Send + Sync {
+    /// Stable, application-defined suite identifier used during negotiation.
+    fn suite_id(&self) -> u16;
+
+    /// Whether a usable session exists for this opaque peer identifier.
+    async fn has_session(&self, peer: &[u8]) -> bool;
+
+    /// Encrypt for `peer`; the output must include whatever header/nonce the
+    /// implementation needs.
+    async fn encrypt(&self, peer: &[u8], plaintext: &[u8]) -> Result<Vec<u8>>;
+
+    /// Decrypt for `peer`; authentication failure must return `Err`.
+    async fn decrypt(&self, peer: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>>;
+}
+```
+
+`peer` is opaque to aex. A common choice is an account/identity byte string, but aex
+does not interpret it.
+
+#### Injection
+
+```rust
+use std::sync::Arc;
+use aex::connection::global::GlobalContext;
+use aex::crypto::SessionCrypto;
+
+let crypto: Arc<dyn SessionCrypto> = Arc::new(MySessionCrypto::new());
+let gctx = Arc::new(GlobalContext::new(addr, Some(crypto)));
+```
+
+Passing `None` means "no P2P payload encryption provider is installed". aex does not
+silently fall back to any algorithm; the application decides whether that is allowed.
+
+Typical implementations store the provider in application state as well, because the
+rich handshake API (create/accept/finish, suite-specific key material) belongs to the
+application, not to aex.
+
+#### Example implementation (dev-dependencies only)
+
+The repository contains a complete X25519 + XChaCha20-Poly1305 example:
+
+- `examples/session_crypto_x25519.rs`
+- `tests/session_crypto_contract.rs`
+
+The algorithm crates are **dev-dependencies**, never regular dependencies:
+
+```toml
+[dev-dependencies]
+x25519-dalek = { version = "3.0", features = ["getrandom"] }
+chacha20poly1305 = "0.11"
+getrandom = "0.4"
+```
+
+This example exists to demonstrate the contract. It is **not audited**, is not a
+production recommendation, and is compiled only for tests/examples.
+
+#### Implementing your own suite
+
+1. Pick a `suite_id` and document it.
+2. Define the peer identifier bytes and keep them stable.
+3. Implement key exchange in the application handshake (aex only transports the bytes).
+4. Store sessions with TTL/rotation and reject unknown or expired peers.
+5. Use an AEAD; include nonce/header in the ciphertext. Never reuse a nonce.
+6. Zeroize secrets and avoid logging key material.
+7. Return `Err` on authentication failure and let the caller drop the frame/connection.
+8. Negotiate the suite explicitly and authenticate the negotiation transcript to
+   prevent downgrade.
+
+#### Version and compatibility
+
+aex does not use SemVer compatibility semantics. The crate version is a **state label**,
+not a promise that two versions can interoperate. Consumers should pin a path or exact
+revision and perform explicit runtime negotiation (`protocol_version`, `crypto_suite`,
+capability flags). Never infer compatibility from the version string.
+
+#### Security notes
+
+- The X25519 example is for wiring, not a post-quantum recommendation. Production
+  deployments that need long-term confidentiality should use a hybrid KEX and audit it.
+- Encryption does not hide IP addresses, ports, or traffic timing.
+- Signature/identity verification is also application-defined: aex's `Frame` trait
+  leaves `validate`/`sign` to the frame implementation.
 
 ### Heartbeat Protocol
 
