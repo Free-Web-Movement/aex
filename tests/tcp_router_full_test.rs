@@ -372,3 +372,29 @@ async fn handle_invalid_frame_closes_by_default() {
     )));
     assert!(router.handle(ctx).await.is_err());
 }
+
+#[tokio::test]
+async fn handle_rejects_oversized_session_buffer() {
+    let global = Arc::new(GlobalContext::new("127.0.0.1:0".parse().unwrap(), None));
+    let (mut client, server) = tokio::io::duplex(64 * 1024);
+    // Extractor always asks for more bytes, so the buffer grows without producing a frame.
+    let never_complete: fn(&[u8]) -> anyhow::Result<Option<(usize, u32, Bytes, Bytes)>> = |_buf| Ok(None);
+    let router = Router::new().extractor(never_complete);
+    let chunk = vec![0u8; 64 * 1024];
+    let writes = tokio::spawn(async move {
+        for _ in 0..300 {
+            if client.write_all(&chunk).await.is_err() {
+                break;
+            }
+        }
+    });
+    let ctx = Arc::new(Mutex::new(Context::new(
+        Some(Box::new(BufReader::new(server))),
+        None,
+        global,
+        "127.0.0.1:0".parse().unwrap(),
+    )));
+    let err = router.handle(ctx).await.unwrap_err();
+    assert!(err.to_string().contains("session buffer exceeds"));
+    let _ = writes.await;
+}
