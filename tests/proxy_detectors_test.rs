@@ -17,7 +17,7 @@ use detectors_common::{
     TlsMiddleware, TrojanMiddleware, TrojanRequestInfo, VlessMiddleware, VlessRequestInfo,
     parse_client_hello,
 };
-use rcgen::generate_simple_self_signed;
+use rcgen::{CertificateParams, KeyPair, PKCS_ECDSA_P256_SHA256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
@@ -64,9 +64,14 @@ async fn wait_listening(addr: SocketAddr) {
 }
 
 fn test_certs() -> (CertificateDer<'static>, Vec<u8>) {
-    let ck = generate_simple_self_signed(vec!["example.com".into()]).unwrap();
-    let cert_der = ck.cert.der().to_vec();
-    let key_der = ck.key_pair.serialize_der();
+    // Explicitly P-256: rcgen 0.14 defaults to P-384, which the ring provider rejects here.
+    let key_pair = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+    let cert = CertificateParams::new(vec!["example.com".into()])
+        .unwrap()
+        .self_signed(&key_pair)
+        .unwrap();
+    let cert_der = cert.der().to_vec();
+    let key_der = key_pair.serialize_der();
     (CertificateDer::from(cert_der), key_der)
 }
 

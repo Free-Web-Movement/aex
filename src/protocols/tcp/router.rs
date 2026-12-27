@@ -7,7 +7,7 @@ use tokio::sync::Mutex;
 
 use crate::connection::context::Context;
 use crate::connection::global::FrameErrorPolicy;
-use crate::constants::tcp::MAX_FRAME_SIZE;
+use crate::constants::tcp::{MAX_FRAME_SIZE, MAX_SESSION_BUFFER_SIZE};
 
 /// A registered TCP handler.
 ///
@@ -163,6 +163,12 @@ impl Router {
                 break;
             }
             crate::connection::metrics::record_global_received(n as u64);
+            if session_buf.len().saturating_add(n) > MAX_SESSION_BUFFER_SIZE {
+                return Err(anyhow::anyhow!(
+                    "session buffer exceeds {} bytes, closing connection",
+                    MAX_SESSION_BUFFER_SIZE
+                ));
+            }
             session_buf.extend_from_slice(&buf[..n]);
 
             // 正确处理粘包与半包
